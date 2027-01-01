@@ -76,6 +76,7 @@ button{cursor:pointer;border:0;background:none;padding:0}
 .legendrow i{display:inline-block;width:10px;height:10px;border-radius:3px;margin-right:5px;vertical-align:-1px}
 .inp{width:100%;border:1px solid var(--line);background:var(--surface);border-radius:14px;padding:11px 13px;outline:none}
 .inp:focus{border-color:var(--amber)}
+.cat-row{display:grid;grid-template-columns:1.2fr 1fr;gap:8px}
 .chips{display:flex;gap:7px;overflow-x:auto;padding:8px 0 4px;-webkit-overflow-scrolling:touch;scrollbar-width:none}
 .chips::-webkit-scrollbar{display:none}
 .ch{flex:none;padding:6px 12px;border-radius:999px;background:var(--track);font-size:13px;font-weight:600;color:var(--muted);white-space:nowrap}
@@ -120,13 +121,14 @@ button{cursor:pointer;border:0;background:none;padding:0}
 .pv div{display:flex;justify-content:space-between;background:var(--track);border-radius:10px;padding:6px 10px}
 .pv .er{color:var(--exp)}
 .empty{text-align:center;color:var(--muted);padding:26px 8px}
-@media(max-width:380px){.hero .big{font-size:34px}.nav button{width:54px}}
+@media(max-width:380px){.hero .big{font-size:34px}.nav button{width:54px}.cat-row{grid-template-columns:1fr}}
 </style>
 </head>
 <body>
 <div id="app"></div>
 <div class="back" id="back" data-act="close"></div>
 <div class="sheet" id="sheet" role="dialog" aria-modal="true"></div>
+<input id="json-file" type="file" accept="application/json,.json" style="display:none">
 <div class="toast" id="toast"></div>
 <nav class="nav" id="nav" aria-label="Bölmələr"></nav>
 <script>
@@ -140,12 +142,12 @@ var STORE='budcem_app.v1';
 var PAL=['#4E79A7','#F28E2B','#E15759','#76B7B2','#59A14F','#EDC948','#B07AA1','#FF9DA7','#9C755F','#BAB0AC','#86BCB6','#D4A6C8','#8CD17D','#B6992D','#F1CE63','#499894','#79706E','#D37295','#A0CBE8','#6B6ECF'];
 var ALIAS={'nəqliyyat':'İctimai Nəqliyyat','nəqliyat':'İctimai Nəqliyyat','ictimai nəqliyyat':'İctimai Nəqliyyat','metro':'İctimai Nəqliyyat','avtobus':'İctimai Nəqliyyat','wi-fi':'İnternet','wifi':'İnternet'};
 var DEFAULT_CATS={
-  exp:['Market','İctimai Nəqliyyat','Restoran','İnternet','Kommunal','Kira','Aptek','Şəxsi qulluq','Taksi','Əyləncə'],
+  exp:['Market','İctimai Nəqliyyat','Restoran','İnternet','Kommunal','Kira','Aptek','Şəxsi qulluq','Taksi','Əyləncə','Siqaret','Magistratura kursu','YouTube Premium','Kargo'],
   inc:['Maaş','Bonus','Kənar gəlir']
 };
 var S={entries:[],budget:{},theme:'auto',nextId:1};
 var U={tab:'home',month:'',q:'',type:'all',cat:'all',sort:'dateDesc',barMode:'exp',selDay:null,calSel:null,unused:'',sheetMode:'single',resetArm:false};
-var app=document.getElementById('app'),sheet=document.getElementById('sheet'),back=document.getElementById('back'),navEl=document.getElementById('nav'),toastEl=document.getElementById('toast');
+var app=document.getElementById('app'),sheet=document.getElementById('sheet'),back=document.getElementById('back'),navEl=document.getElementById('nav'),toastEl=document.getElementById('toast'),jsonFileEl=document.getElementById('json-file');
 var catCache={exp:null,inc:null,len:-1};
 
 function esc(s){return String(s).replace(/[&<>"']/g,function(c){return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]})}
@@ -309,20 +311,22 @@ function vRec(){
 
 function vIns(){
   var L=ents(),A=agg(L),days=daysIn(U.month),el=elapsed(L),cats=sorted(A.byCat);
-  if(!L.length)return '<div class="card empty" style="margin-top:0">Təhlil üçün bu ayda qeyd yoxdur.</div>';
-  var avg=A.exp/Math.max(el,1),dayVals=[];for(var d=1;d<=el;d++)dayVals.push([d,r2(A.dE[d]||0)]);
-  var topd=dayVals.slice().sort(function(a,b){return b[1]-a[1]}).slice(0,5),zero=dayVals.filter(function(x){return x[1]===0}).length;
-  var h='<div class="card" style="margin-top:0"><h2>Göstəricilər</h2><div class="kp"><div class="k"><span>Orta gündəlik xərc</span><b class="num">'+fmt(avg)+'</b></div><div class="k"><span>'+(isCurrent()?'Ay sonu proqnozu':'Xərcsiz gün')+'</span><b class="num">'+(isCurrent()?fmt(avg*days):zero)+'</b></div><div class="k"><span>Qeyd sayı</span><b class="num">'+A.n+'</b></div><div class="k"><span>Ən böyük xərc</span><b class="num">'+fmt(cats[0]?cats[0][1]:0)+'</b><span>'+(cats[0]?esc(cats[0][0]):'')+'</span></div></div></div>';
-  var sum=[0,0,0,0,0,0,0],cn=[0,0,0,0,0,0,0],y=+U.month.slice(0,4),m=+U.month.slice(5)-1;
-  for(var d2=1;d2<=el;d2++){var w=(new Date(y,m,d2).getDay()+6)%7;sum[w]+=A.dE[d2]||0;cn[w]++}
-  var av=sum.map(function(s,i){return cn[i]?s/cn[i]:0}),mxw=Math.max.apply(null,av)||1;
-  h+='<div class="card"><h2>Həftə günü üzrə orta xərc</h2>'+av.map(function(v,i){return '<div class="src" style="grid-template-columns:44px 1fr 70px"><span>'+WD[i]+'</span><div class="bar"><i style="width:'+(v/mxw*100).toFixed(1)+'%;background:var(--exp)"></i></div><b class="num">'+fmt(v)+'</b></div>'}).join('')+'</div>';
-  h+='<div class="card"><h2>Ən bahalı 5 gün</h2>'+topd.map(function(t){return '<button class="it" data-act="cdayjump" data-day="'+t[0]+'" style="grid-template-columns:1fr auto"><span><div class="t">'+pad(t[0])+'.'+U.month.slice(5)+'</div><div class="s">'+esc(S.entries.filter(function(e){return e.date===U.month+'-'+pad(t[0])&&e.type==='exp'}).sort(function(a,b){return b.amt-a.amt}).slice(0,2).map(function(e){return e.cat}).join(', '))+'</div></span><span class="a num">'+fmt(t[1])+'</span></button>'}).join('')+'</div>';
-  h+='<div class="card"><h2>Kateqoriya cədvəli</h2><table class="tb"><tr><th>Kateqoriya</th><th>Dəfə</th><th>Orta</th><th>Cəmi</th></tr>'+cats.map(function(c){return '<tr><td><i style="background:'+colorFor(c[0])+'"></i>'+esc(c[0])+'</td><td class="num">'+A.cnt[c[0]]+'</td><td class="num">'+fmt(c[1]/A.cnt[c[0]])+'</td><td class="num"><b>'+fmt(c[1])+'</b></td></tr>'}).join('')+'</table></div>';
-  var sel=U.unused&&A.byCat[U.unused]?U.unused:'';
-  var un=sel?dayVals.filter(function(x){return !S.entries.some(function(e){return e.date===U.month+'-'+pad(x[0])&&e.type==='exp'&&e.cat===sel})}).map(function(x){return pad(x[0])+'.'+U.month.slice(5)}):null;
-  h+='<div class="card"><h2>Hansı gün istifadə olunmayıb?</h2><select id="unu" class="inp"><option value="">Kateqoriya seç</option>'+cats.map(function(c){return '<option '+(sel===c[0]?'selected':'')+' value="'+esc(c[0])+'">'+esc(c[0])+'</option>'}).join('')+'</select>'+(un?'<div class="dayinfo"><b>'+un.length+' gün:</b> '+(un.join(', ')||'hər gün olub')+'</div>':'')+'</div>';
-  h+='<div class="card"><h2>Məlumat</h2><div style="display:grid;gap:8px"><button class="btn gh wide" data-act="csv">Bu ayı CSV kimi kopyala</button><button class="btn '+(U.resetArm?'dg':'gh')+' wide" data-act="reset">'+(U.resetArm?'Əminsən? Yenidən toxun':'Bütün məlumatları sıfırla')+'</button></div><p class="muted" style="font-size:12px;margin:10px 0 0">Qeydlər yalnız bu cihazın brauzerində saxlanılır.</p></div>';
+  var h='';
+  if(L.length){
+    var avg=A.exp/Math.max(el,1),dayVals=[];for(var d=1;d<=el;d++)dayVals.push([d,r2(A.dE[d]||0)]);
+    var topd=dayVals.slice().sort(function(a,b){return b[1]-a[1]}).slice(0,5),zero=dayVals.filter(function(x){return x[1]===0}).length;
+    h+='<div class="card" style="margin-top:0"><h2>Göstəricilər</h2><div class="kp"><div class="k"><span>Orta gündəlik xərc</span><b class="num">'+fmt(avg)+'</b></div><div class="k"><span>'+(isCurrent()?'Ay sonu proqnozu':'Xərcsiz gün')+'</span><b class="num">'+(isCurrent()?fmt(avg*days):zero)+'</b></div><div class="k"><span>Qeyd sayı</span><b class="num">'+A.n+'</b></div><div class="k"><span>Ən böyük xərc</span><b class="num">'+fmt(cats[0]?cats[0][1]:0)+'</b><span>'+(cats[0]?esc(cats[0][0]):'')+'</span></div></div></div>';
+    var sum=[0,0,0,0,0,0,0],cn=[0,0,0,0,0,0,0],y=+U.month.slice(0,4),m=+U.month.slice(5)-1;
+    for(var d2=1;d2<=el;d2++){var w=(new Date(y,m,d2).getDay()+6)%7;sum[w]+=A.dE[d2]||0;cn[w]++}
+    var av=sum.map(function(s,i){return cn[i]?s/cn[i]:0}),mxw=Math.max.apply(null,av)||1;
+    h+='<div class="card"><h2>Həftə günü üzrə orta xərc</h2>'+av.map(function(v,i){return '<div class="src" style="grid-template-columns:44px 1fr 70px"><span>'+WD[i]+'</span><div class="bar"><i style="width:'+(v/mxw*100).toFixed(1)+'%;background:var(--exp)"></i></div><b class="num">'+fmt(v)+'</b></div>'}).join('')+'</div>';
+    h+='<div class="card"><h2>Ən bahalı 5 gün</h2>'+topd.map(function(t){return '<button class="it" data-act="cdayjump" data-day="'+t[0]+'" style="grid-template-columns:1fr auto"><span><div class="t">'+pad(t[0])+'.'+U.month.slice(5)+'</div><div class="s">'+esc(S.entries.filter(function(e){return e.date===U.month+'-'+pad(t[0])&&e.type==='exp'}).sort(function(a,b){return b.amt-a.amt}).slice(0,2).map(function(e){return e.cat}).join(', '))+'</div></span><span class="a num">'+fmt(t[1])+'</span></button>'}).join('')+'</div>';
+    h+='<div class="card"><h2>Kateqoriya cədvəli</h2><table class="tb"><tr><th>Kateqoriya</th><th>Dəfə</th><th>Orta</th><th>Cəmi</th></tr>'+cats.map(function(c){return '<tr><td><i style="background:'+colorFor(c[0])+'"></i>'+esc(c[0])+'</td><td class="num">'+A.cnt[c[0]]+'</td><td class="num">'+fmt(c[1]/A.cnt[c[0]])+'</td><td class="num"><b>'+fmt(c[1])+'</b></td></tr>'}).join('')+'</table></div>';
+    var sel=U.unused&&A.byCat[U.unused]?U.unused:'';
+    var un=sel?dayVals.filter(function(x){return !S.entries.some(function(e){return e.date===U.month+'-'+pad(x[0])&&e.type==='exp'&&e.cat===sel})}).map(function(x){return pad(x[0])+'.'+U.month.slice(5)}):null;
+    h+='<div class="card"><h2>Hansı gün istifadə olunmayıb?</h2><select id="unu" class="inp"><option value="">Kateqoriya seç</option>'+cats.map(function(c){return '<option '+(sel===c[0]?'selected':'')+' value="'+esc(c[0])+'">'+esc(c[0])+'</option>'}).join('')+'</select>'+(un?'<div class="dayinfo"><b>'+un.length+' gün:</b> '+(un.join(', ')||'hər gün olub')+'</div>':'')+'</div>';
+  }
+  h+='<div class="card" style="'+(L.length?'':'margin-top:0')+'"><h2>Məlumat</h2><div style="display:grid;gap:8px"><button class="btn gh wide" data-act="exportjson">JSON ehtiyat nüsxə yüklə</button><button class="btn gh wide" data-act="importjson">JSON ehtiyat nüsxədən bərpa et</button><button class="btn gh wide" data-act="csv">Bu ayı CSV kimi kopyala</button><button class="btn '+(U.resetArm?'dg':'gh')+' wide" data-act="reset">'+(U.resetArm?'Əminsən? Yenidən toxun':'Bütün məlumatları sıfırla')+'</button></div><p class="muted" style="font-size:12px;margin:10px 0 0">Açar: '+STORE+' · Qeydlər bu cihazın brauzerində saxlanılır.</p></div>';
   return h}
 
 function render(){
@@ -356,21 +360,23 @@ function knownCats(type){
   catCache[type]=res;
   return res;
 }
+function catSelectHtml(id,cats,selected){
+  return '<select id="'+id+'" class="inp"><option value="">Siyahıdan seç...</option>'+cats.map(function(c){return '<option value="'+esc(c)+'"'+(selected===c?' selected':'')+'>'+esc(c)+'</option>'}).join('')+'</select>';
+}
 function defDate(){return U.calSel?U.month+'-'+pad(U.calSel):today()}
 function sheetAdd(type,date){
   type=type||'exp';U.sheetType=type;U.sheetDate=date||defDate();
   var cats=knownCats(type);
-  var cl=cats.map(function(c){return '<option value="'+esc(c)+'">'}).join('');
   var quickChips=cats.slice(0,6).map(function(c){return '<button type="button" class="ch" data-act="pickcat" data-cat="'+esc(c)+'">'+esc(c)+'</button>'}).join('');
   openSheet('<h3>Yeni qeyd</h3><div class="seg" style="margin-bottom:6px"><button class="'+(U.sheetMode==='single'?'on':'')+'" data-act="sm" data-m="single">Tək qeyd</button><button class="'+(U.sheetMode==='quick'?'on':'')+'" data-act="sm" data-m="quick">Sürətli yazı</button></div><div class="seg" style="margin:6px 0 0 8px"><button class="'+(type==='exp'?'on':'')+'" data-act="st" data-v="exp">Xərc</button><button class="'+(type==='inc'?'on':'')+'" data-act="st" data-v="inc">Gəlir</button></div>'+
    (U.sheetMode==='single'?
-    '<div class="fld"><label for="f-date">Tarix (hansı ay olsa, ora yazılır)</label><input id="f-date" class="inp" type="date" value="'+U.sheetDate+'" style="font-weight:700"></div><div class="fld"><label for="f-amt">Məbləğ, AZN</label><input id="f-amt" class="inp num" inputmode="decimal" placeholder="0,00"></div><div class="fld"><label for="f-cat">'+(type==='exp'?'Kateqoriya':'Mənbə')+'</label><input id="f-cat" class="inp" list="cl" placeholder="'+(type==='exp'?'məs. Market':'məs. Maaş')+'" autocomplete="off"><datalist id="cl">'+cl+'</datalist>'+(quickChips?'<div class="chips">'+quickChips+'</div>':'')+'</div><div class="fld"><label for="f-note">Qeyd (istəyə bağlı)</label><input id="f-note" class="inp"></div><button class="btn am wide" data-act="saveone">Əlavə et</button>':
+    '<div class="fld"><label for="f-date">Tarix (hansı ay olsa, ora yazılır)</label><input id="f-date" class="inp" type="date" value="'+U.sheetDate+'" style="font-weight:700"></div><div class="fld"><label for="f-amt">Məbləğ, AZN</label><input id="f-amt" class="inp num" inputmode="decimal" placeholder="0,00"></div><div class="fld"><label for="f-cat">'+(type==='exp'?'Kateqoriya':'Mənbə')+'</label><div class="cat-row">'+catSelectHtml('f-cat-sel',cats,'')+'<input id="f-cat" class="inp" placeholder="və ya yaz" autocomplete="off"></div>'+(quickChips?'<div class="chips">'+quickChips+'</div>':'')+'</div><div class="fld"><label for="f-note">Qeyd (istəyə bağlı)</label><input id="f-note" class="inp"></div><button class="btn am wide" data-act="saveone">Əlavə et</button>':
     '<div class="fld"><label for="f-quick">Hər sətir: məbləğ + ad. Tarix yazmasan, bu gün ('+U.sheetDate.slice(8)+'.'+U.sheetDate.slice(5,7)+') olur. Başqa gün üçün ayrıca sətir yaz (məs. 02.01). "gəlir" sətri növü dəyişir.</label><textarea id="f-quick" class="inp" rows="7" placeholder="02.01\n4,6 nəqliyyat\n12 market"></textarea></div><div id="pv" class="pv"></div><button class="btn am wide" style="margin-top:12px" data-act="savequick">Hamısını əlavə et</button>'));
 }
 function sheetEdit(id){
   var e=S.entries.filter(function(x){return x.id===id})[0];if(!e)return;
-  var cl=knownCats(e.type).map(function(c){return '<option value="'+esc(c)+'">'}).join('');
-  openSheet('<h3>Qeydi redaktə et</h3><div class="two"><div class="fld"><label for="e-amt">Məbləğ</label><input id="e-amt" class="inp num" inputmode="decimal" value="'+String(e.amt).replace('.',',')+'"></div><div class="fld"><label for="e-date">Tarix</label><input id="e-date" class="inp" type="date" value="'+e.date+'"></div></div><div class="fld"><label for="e-cat">'+(e.type==='exp'?'Kateqoriya':'Mənbə')+'</label><input id="e-cat" class="inp" list="cl" value="'+esc(e.cat)+'"><datalist id="cl">'+cl+'</datalist></div><div class="fld"><label for="e-note">Qeyd</label><input id="e-note" class="inp" value="'+esc(e.note||'')+'"></div><div class="two" style="margin-top:12px"><button class="btn dg" data-act="del" data-id="'+id+'">Sil</button><button class="btn am" data-act="saveedit" data-id="'+id+'">Saxla</button></div>')}
+  var cats=knownCats(e.type);
+  openSheet('<h3>Qeydi redaktə et</h3><div class="two"><div class="fld"><label for="e-amt">Məbləğ</label><input id="e-amt" class="inp num" inputmode="decimal" value="'+String(e.amt).replace('.',',')+'"></div><div class="fld"><label for="e-date">Tarix</label><input id="e-date" class="inp" type="date" value="'+e.date+'"></div></div><div class="fld"><label for="e-cat">'+(e.type==='exp'?'Kateqoriya':'Mənbə')+'</label><div class="cat-row">'+catSelectHtml('e-cat-sel',cats,e.cat)+'<input id="e-cat" class="inp" value="'+esc(e.cat)+'"></div></div><div class="fld"><label for="e-note">Qeyd</label><input id="e-note" class="inp" value="'+esc(e.note||'')+'"></div><div class="two" style="margin-top:12px"><button class="btn dg" data-act="del" data-id="'+id+'">Sil</button><button class="btn am" data-act="saveedit" data-id="'+id+'">Saxla</button></div>')}
 function num(v){var n=parseFloat(String(v).replace(/\s/g,'').replace(',','.'));return isFinite(n)?r2(n):NaN}
 function normCat(name,type){
   var raw=name.replace(/\s+/g,' ').trim(),k=key(raw),kn=knownCats(type),i;
@@ -404,6 +410,17 @@ function copyText(t){
   function fb(){var ta=document.createElement('textarea');ta.value=t;ta.style.position='fixed';ta.style.opacity='0';document.body.appendChild(ta);ta.select();try{document.execCommand('copy');toast('Kopyalandı')}catch(e){toast('Kopyalanmadı')}document.body.removeChild(ta)}
   if(navigator.clipboard&&navigator.clipboard.writeText){navigator.clipboard.writeText(t).then(function(){toast('Kopyalandı')},fb)}else fb()}
 
+function exportJson(){
+  var data=JSON.stringify({entries:S.entries,budget:S.budget,theme:S.theme,nextId:S.nextId},null,2);
+  var blob=new Blob([data],{type:'application/json'});
+  var url=URL.createObjectURL(blob);
+  var a=document.createElement('a');
+  a.href=url;a.download='budcem-backup-'+today()+'.json';
+  document.body.appendChild(a);a.click();document.body.removeChild(a);
+  setTimeout(function(){URL.revokeObjectURL(url)},1000);
+  toast('JSON endirildi');
+}
+
 document.addEventListener('click',function(ev){
   var el=ev.target.closest?ev.target.closest('[data-act]'):null;if(!el)return;
   var a=el.getAttribute('data-act'),v=el.getAttribute('data-v'),d=+el.getAttribute('data-day'),id=+el.getAttribute('data-id');
@@ -425,7 +442,7 @@ document.addEventListener('click',function(ev){
   else if(a==='addday'){closeSheet();sheetAdd('exp',U.month+'-'+pad(d))}
   else if(a==='sm'){U.sheetMode=el.getAttribute('data-m');sheetAdd(U.sheetType,U.sheetDate)}
   else if(a==='st'){sheetAdd(v,U.sheetDate)}
-  else if(a==='pickcat'){var inp=document.getElementById('f-cat');if(inp){inp.value=el.getAttribute('data-cat');inp.focus()}}
+  else if(a==='pickcat'){var c=el.getAttribute('data-cat'),inp=document.getElementById('f-cat'),sel=document.getElementById('f-cat-sel');if(inp)inp.value=c;if(sel)sel.value=c}
   else if(a==='saveone'){
     var amt=num(document.getElementById('f-amt').value),dt=document.getElementById('f-date').value,cat=document.getElementById('f-cat').value;
     if(!isFinite(amt)||amt<=0){toast('Məbləği yaz');return}if(!cat.trim()){toast('Kateqoriyanı yaz');return}if(!dt){toast('Tarixi seç');return}
@@ -436,6 +453,8 @@ document.addEventListener('click',function(ev){
     if(!e)return;if(!isFinite(am)||am<=0||!c||!dd){toast('Sahələri yoxla');return}
     e.amt=am;e.cat=normCat(c,e.type);e.date=dd;e.note=document.getElementById('e-note').value.trim();save();closeSheet();U.month=ymOf(dd);render();toast('Saxlanıldı')}
   else if(a==='del'){S.entries=S.entries.filter(function(x){return x.id!==id});save();closeSheet();render();toast('Silindi')}
+  else if(a==='exportjson'){exportJson()}
+  else if(a==='importjson'){jsonFileEl.value='';jsonFileEl.click()}
   else if(a==='csv'){var rows=['tarix,növ,kateqoriya,məbləğ,qeyd'].concat(ents().sort(function(x,y){return x.date<y.date?-1:1}).map(function(e){return [e.date,e.type==='exp'?'xərc':'gəlir','"'+e.cat+'"',String(e.amt).replace('.',','),'"'+(e.note||'')+'"'].join(',')}));copyText(rows.join('\n'))}
   else if(a==='reset'){if(U.resetArm){try{localStorage.removeItem(STORE)}catch(e){}S.entries=[];S.budget={};S.nextId=1;catCache.len=-1;U.resetArm=false;U.month=ymOf(today());render();toast('Sıfırlandı')}else{U.resetArm=true;render();setTimeout(function(){U.resetArm=false},4000)}}
 });
@@ -443,7 +462,27 @@ document.addEventListener('input',function(ev){
   var t=ev.target;
   if(t.id==='q'){U.q=t.value;var l=document.getElementById('list');if(l)l.innerHTML=listHtml()}
   else if(t.id==='f-quick')pvUpdate()});
-document.addEventListener('change',function(ev){var t=ev.target;if(t.id==='unu'){U.unused=t.value;render()}});
+document.addEventListener('change',function(ev){
+  var t=ev.target;
+  if(t.id==='unu'){U.unused=t.value;render()}
+  else if(t.id==='f-cat-sel'&&t.value){var inp=document.getElementById('f-cat');if(inp)inp.value=t.value}
+  else if(t.id==='e-cat-sel'&&t.value){var inp2=document.getElementById('e-cat');if(inp2)inp2.value=t.value}
+});
+jsonFileEl.addEventListener('change',function(){
+  var f=jsonFileEl.files&&jsonFileEl.files[0];if(!f)return;
+  var rd=new FileReader();
+  rd.onload=function(){
+    try{
+      var o=JSON.parse(String(rd.result||''));
+      if(!o||!Array.isArray(o.entries)){toast('Yanlış JSON formatı');return}
+      S.entries=o.entries;S.budget=o.budget||{};S.theme=o.theme||S.theme;
+      S.nextId=Math.max(o.nextId||1,maxId()+1);
+      applyTheme();save();U.month=monthsRange().latest;render();
+      toast(S.entries.length+' qeyd bərpa olundu');
+    }catch(e){toast('JSON oxunmadı')}
+  };
+  rd.readAsText(f);
+});
 
 load();S.nextId=Math.max(S.nextId,maxId()+1);applyTheme();U.month=monthsRange().latest;render();
 })();
