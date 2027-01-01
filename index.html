@@ -4,6 +4,8 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="color-scheme" content="light dark">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <title>Büdcəm</title>
 <style>
 :root{--bg:#F2F4F7;--surface:#fff;--ink:#14213D;--muted:#647087;--line:#E2E7EE;--track:#EDF0F5;--inc:#18A56D;--incbg:#DFF5EA;--exp:#E4572E;--expbg:#FCE6DF;--amber:#FCA311;--hero1:#14213D;--hero2:#24467A;--shadow:0 1px 2px rgba(20,33,61,.06),0 10px 28px rgba(20,33,61,.07);--sheet:#fff}
@@ -37,6 +39,13 @@ button{cursor:pointer;border:0;background:none;padding:0}
 .bar{height:10px;background:var(--track);border-radius:6px;overflow:hidden}
 .bar i{display:block;height:100%;border-radius:6px;background:var(--inc)}
 .bar i.warn{background:var(--amber)}.bar i.over{background:var(--exp)}
+.cmp-grid{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.cmp-box{background:var(--track);border-radius:16px;padding:12px}
+.cmp-box span{display:block;font-size:12px;color:var(--muted)}
+.cmp-box b{display:block;font-size:20px;margin-top:3px}
+.cmp-delta{margin-top:10px;padding:10px 12px;border-radius:14px;background:var(--track);font-size:13px;display:flex;justify-content:space-between;align-items:center;gap:8px}
+.cmp-delta .up{color:var(--exp);font-weight:700}
+.cmp-delta .dn-ok{color:var(--inc);font-weight:700}
 .dn{display:flex;gap:16px;align-items:center;justify-content:center;flex-wrap:wrap}
 .donut{width:180px;height:180px;flex:none}
 .donut circle{cursor:pointer}
@@ -128,7 +137,7 @@ var DATA={"entries": [], "colors": {}};
 var MONTHS=['Yanvar','Fevral','Mart','Aprel','May','İyun','İyul','Avqust','Sentyabr','Oktyabr','Noyabr','Dekabr'];
 var WD=['B.e.','Ç.a.','Çər.','C.a.','Cümə','Şən.','Baz.'];
 var WDL=['Bazar ertəsi','Çərşənbə axşamı','Çərşənbə','Cümə axşamı','Cümə','Şənbə','Bazar'];
-var STORE='budce.v1';
+var STORE='budcem_app.v1';
 var PAL=['#4E79A7','#F28E2B','#E15759','#76B7B2','#59A14F','#EDC948','#B07AA1','#FF9DA7','#9C755F','#BAB0AC','#86BCB6','#D4A6C8','#8CD17D','#B6992D','#F1CE63','#499894','#79706E','#D37295','#A0CBE8','#6B6ECF'];
 var ALIAS={'nəqliyyat':'İctimai Nəqliyyat','nəqliyat':'İctimai Nəqliyyat','ictimai nəqliyyat':'İctimai Nəqliyyat','metro':'İctimai Nəqliyyat','avtobus':'İctimai Nəqliyyat','wi-fi':'İnternet','wifi':'İnternet'};
 var S={entries:[],budget:{},theme:'auto',nextId:1};
@@ -176,6 +185,17 @@ function elapsed(list){
   if(m<cur)return dm;if(m>cur)return Math.max(mx,1);return Math.min(dm,Math.max(t.getDate(),mx,1))}
 function isCurrent(){var t=new Date();return U.month===t.getFullYear()+'-'+pad(t.getMonth()+1)}
 
+function expUpToDay(ym,maxDay){
+  var sum=0;
+  S.entries.forEach(function(e){
+    if(e.type==='exp'&&ymOf(e.date)===ym){
+      var d=+e.date.slice(8);
+      if(d<=maxDay)sum+=e.amt;
+    }
+  });
+  return r2(sum);
+}
+
 var I={
  home:'<svg viewBox="0 0 24 24"><rect x="3" y="3" width="7" height="9" rx="2"/><rect x="14" y="3" width="7" height="5" rx="2"/><rect x="14" y="12" width="7" height="9" rx="2"/><rect x="3" y="16" width="7" height="5" rx="2"/></svg>',
  cal:'<svg viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="16" rx="3"/><path d="M8 3v4M16 3v4M3 10h18"/></svg>',
@@ -217,10 +237,26 @@ function dayInfo(d){
   var parts=L.map(function(e){return esc(e.cat)+' '+fmt(e.amt)}).join(' · ');
   return '<div class="dayinfo"><b>'+pad(d)+'.'+U.month.slice(5)+'</b> &nbsp;Xərc <b class="num">'+fmt(ex)+'</b>'+(inc?' &nbsp;Gəlir <b class="num" style="color:var(--inc)">+'+fmt(inc)+'</b>':'')+'<div class="muted" style="margin-top:4px;font-size:13px">'+(parts||'Qeyd yoxdur')+'</div></div>'}
 
+function monthCompareCard(curExp){
+  var prevYm=shiftM(U.month,-1);
+  var cutDay=isCurrent()?new Date().getDate():daysIn(U.month);
+  var curPart=expUpToDay(U.month,cutDay);
+  var prevPart=expUpToDay(prevYm,cutDay);
+  var diff=r2(curPart-prevPart);
+  var pct=prevPart>0?Math.round(diff/prevPart*100):null;
+  var label='1–'+cutDay+' gün';
+  var deltaText=prevPart===0&&curPart===0?'Hər iki ayda xərc yoxdur':
+    (diff>0?'<span class="up">+'+fmt(diff)+' AZN'+(pct!==null?' (+'+pct+'%)':'')+'</span>':
+     diff<0?'<span class="dn-ok">'+fmt(diff)+' AZN'+(pct!==null?' ('+pct+'%)':'')+'</span>':
+     '<span>Eynidir (0,00)</span>');
+  return '<div class="card"><h2>Ay-ay müqayisə <small>'+label+'</small></h2><div class="cmp-grid"><div class="cmp-box"><span>'+esc(MONTHS[+U.month.slice(5)-1])+'</span><b class="num">'+fmt(curPart)+'</b></div><div class="cmp-box"><span>'+esc(MONTHS[+prevYm.slice(5)-1])+'</span><b class="num">'+fmt(prevPart)+'</b></div></div><div class="cmp-delta"><span class="muted">Fərq</span>'+deltaText+'</div></div>';
+}
+
 function vHome(){
   var L=ents(),A=agg(L),bal=r2(A.inc-A.exp),cats=sorted(A.byCat),srcs=sorted(A.bySrc),b=S.budget[U.month]||0;
   var rate=A.inc>0?Math.round(bal/A.inc*100):null;
   var h='<section class="hero">'+(rate!==null?'<div class="rate">'+(rate>=0?'Qənaət ':'Kəsir ')+Math.abs(rate)+'%</div>':'')+'<div class="lab">Balans</div><div class="big num">'+(bal>0?'+':'')+fmt(bal)+' <span style="font-size:16px;opacity:.7;font-weight:600">AZN</span></div><div class="row"><div class="pill"><span>Gəlir</span><b class="num">+'+fmt(A.inc)+'</b></div><div class="pill"><span>Xərc</span><b class="num">'+fmt(A.exp)+'</b></div></div></section>';
+  h+=monthCompareCard(A.exp);
   if(!L.length)return h+'<div class="card empty">Bu ay üçün qeyd yoxdur.<br><br><button class="btn am" data-act="add">Qeyd əlavə et</button></div>';
   var pct=b>0?Math.min(A.exp/b*100,100):0,cls=b>0?(A.exp>b?'over':A.exp>b*.85?'warn':''):'';
   h+='<div class="card"><h2>Aylıq xərc limiti <small>'+(b>0?fmt(A.exp)+' / '+fmt(b):'təyin olunmayıb')+'</small></h2>'+(b>0?'<div class="bar"><i class="'+cls+'" style="width:'+pct.toFixed(1)+'%"></i></div><div class="muted" style="font-size:13px;margin-top:8px">'+(A.exp>b?'Limit '+fmt(A.exp-b)+' AZN aşılıb':'Qalıb: '+fmt(b-A.exp)+' AZN')+'</div>':'')+'<div style="display:flex;gap:8px;margin-top:10px"><input id="bud" class="inp" inputmode="decimal" placeholder="Limit, AZN" value="'+(b||'')+'"><button class="btn gh" data-act="setbud">Saxla</button></div></div>';
@@ -299,14 +335,32 @@ function nb(x){return '<button class="'+(U.tab===x[0]?'on':'')+'" data-act="tab"
 /* ---------- sheet ---------- */
 function openSheet(html){sheet.innerHTML='<div class="grab"></div>'+html;sheet.classList.add('open');back.classList.add('open')}
 function closeSheet(){sheet.classList.remove('open');back.classList.remove('open')}
-function knownCats(type){var o={};S.entries.forEach(function(e){if(e.type===type)o[e.cat]=1});return Object.keys(o)}
+function knownCats(type){
+  var stats={};
+  S.entries.forEach(function(e,idx){
+    if(e.type!==type)return;
+    if(!stats[e.cat])stats[e.cat]={cnt:0,lastDate:'',lastIdx:-1};
+    stats[e.cat].cnt++;
+    if(e.date>stats[e.cat].lastDate||(e.date===stats[e.cat].lastDate&&idx>stats[e.cat].lastIdx)){
+      stats[e.cat].lastDate=e.date;
+      stats[e.cat].lastIdx=idx;
+    }
+  });
+  return Object.keys(stats).sort(function(a,b){
+    if(stats[b].lastDate!==stats[a].lastDate)return stats[b].lastDate<stats[a].lastDate?-1:1;
+    if(stats[b].cnt!==stats[a].cnt)return stats[b].cnt-stats[a].cnt;
+    return stats[b].lastIdx-stats[a].lastIdx;
+  });
+}
 function defDate(){return U.calSel?U.month+'-'+pad(U.calSel):today()}
 function sheetAdd(type,date){
   type=type||'exp';U.sheetType=type;U.sheetDate=date||defDate();
-  var cl=knownCats(type).map(function(c){return '<option value="'+esc(c)+'">'}).join('');
+  var cats=knownCats(type);
+  var cl=cats.map(function(c){return '<option value="'+esc(c)+'">'}).join('');
+  var quickChips=cats.slice(0,6).map(function(c){return '<button type="button" class="ch" data-act="pickcat" data-cat="'+esc(c)+'">'+esc(c)+'</button>'}).join('');
   openSheet('<h3>Yeni qeyd</h3><div class="seg" style="margin-bottom:6px"><button class="'+(U.sheetMode==='single'?'on':'')+'" data-act="sm" data-m="single">Tək qeyd</button><button class="'+(U.sheetMode==='quick'?'on':'')+'" data-act="sm" data-m="quick">Sürətli yazı</button></div><div class="seg" style="margin:6px 0 0 8px"><button class="'+(type==='exp'?'on':'')+'" data-act="st" data-v="exp">Xərc</button><button class="'+(type==='inc'?'on':'')+'" data-act="st" data-v="inc">Gəlir</button></div>'+
    (U.sheetMode==='single'?
-    '<div class="fld"><label for="f-date">Tarix (hansı ay olsa, ora yazılır)</label><input id="f-date" class="inp" type="date" value="'+U.sheetDate+'" style="font-weight:700"></div><div class="fld"><label for="f-amt">Məbləğ, AZN</label><input id="f-amt" class="inp num" inputmode="decimal" placeholder="0,00"></div><div class="fld"><label for="f-cat">'+(type==='exp'?'Kateqoriya':'Mənbə')+'</label><input id="f-cat" class="inp" list="cl" placeholder="'+(type==='exp'?'məs. market':'məs. maaş')+'" autocomplete="off"><datalist id="cl">'+cl+'</datalist></div><div class="fld"><label for="f-note">Qeyd (istəyə bağlı)</label><input id="f-note" class="inp"></div><button class="btn am wide" data-act="saveone">Əlavə et</button>':
+    '<div class="fld"><label for="f-date">Tarix (hansı ay olsa, ora yazılır)</label><input id="f-date" class="inp" type="date" value="'+U.sheetDate+'" style="font-weight:700"></div><div class="fld"><label for="f-amt">Məbləğ, AZN</label><input id="f-amt" class="inp num" inputmode="decimal" placeholder="0,00"></div><div class="fld"><label for="f-cat">'+(type==='exp'?'Kateqoriya':'Mənbə')+'</label><input id="f-cat" class="inp" list="cl" placeholder="'+(type==='exp'?'məs. market':'məs. maaş')+'" autocomplete="off"><datalist id="cl">'+cl+'</datalist>'+(quickChips?'<div class="chips">'+quickChips+'</div>':'')+'</div><div class="fld"><label for="f-note">Qeyd (istəyə bağlı)</label><input id="f-note" class="inp"></div><button class="btn am wide" data-act="saveone">Əlavə et</button>':
     '<div class="fld"><label for="f-quick">Hər sətir: məbləğ + ad. Tarix yazmasan, bu gün ('+U.sheetDate.slice(8)+'.'+U.sheetDate.slice(5,7)+') olur. Başqa gün üçün ayrıca sətir yaz (məs. 02.01). "gəlir" sətri növü dəyişir.</label><textarea id="f-quick" class="inp" rows="7" placeholder="02.01\n4,6 nəqliyyat\n12 market"></textarea></div><div id="pv" class="pv"></div><button class="btn am wide" style="margin-top:12px" data-act="savequick">Hamısını əlavə et</button>'));
 }
 function sheetEdit(id){
@@ -322,7 +376,7 @@ function normCat(name,type){
   return raw.charAt(0).toLocaleUpperCase('az')+raw.slice(1)}
 function pickYear(mo){var by=+U.month.slice(0,4),bm=+U.month.slice(5),best=by,bd=1e9;[by-1,by,by+1].forEach(function(y){var d=Math.abs((y*12+mo)-(by*12+bm));if(d<bd){bd=d;best=y}});return String(best)}
 function parseQuick(txt,type,date){
-  var out=[],errs=[],yr=U.month.slice(0,4),cd=date,ct=type;
+  var out=[],errs=[],cd=date,ct=type;
   txt.split(/\n+/).forEach(function(line){
     var l=line.trim();if(!l)return;var k=key(l).replace(/[:.]$/,'');
     if(k==='xərc'){ct='exp';return}if(k==='gəlir'){ct='inc';return}
@@ -368,6 +422,7 @@ document.addEventListener('click',function(ev){
   else if(a==='addday'){closeSheet();sheetAdd('exp',U.month+'-'+pad(d))}
   else if(a==='sm'){U.sheetMode=el.getAttribute('data-m');sheetAdd(U.sheetType,U.sheetDate)}
   else if(a==='st'){sheetAdd(v,U.sheetDate)}
+  else if(a==='pickcat'){var inp=document.getElementById('f-cat');if(inp){inp.value=el.getAttribute('data-cat');inp.focus()}}
   else if(a==='saveone'){
     var amt=num(document.getElementById('f-amt').value),dt=document.getElementById('f-date').value,cat=document.getElementById('f-cat').value;
     if(!isFinite(amt)||amt<=0){toast('Məbləği yaz');return}if(!cat.trim()){toast('Kateqoriyanı yaz');return}if(!dt){toast('Tarixi seç');return}
